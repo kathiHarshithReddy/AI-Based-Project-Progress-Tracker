@@ -1,0 +1,6 @@
+{
+  "name": "AI-Based Project Progress Tracker",
+  "description": "Intelligent software project progress tracker, AI delay predictor, and team workload analytics platform built in collaboration with Sudoboat for CMR Institute of Technology.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
