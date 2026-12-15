@@ -1,12 +1,23 @@
-export type TaskStatus = 'To Do' | 'In Progress' | 'Blocked' | 'Completed';
+export type TaskStatus = 'To Do' | 'Todo' | 'In Progress' | 'Blocked' | 'Review' | 'Completed' | 'Done';
 
-export type TaskPriority = 'Critical' | 'High' | 'Medium' | 'Low';
+export type ProcessStage = 'To Do' | 'In Progress' | 'Review' | 'Done';
 
-export type ActiveTab = 'dashboard' | 'notices' | 'ai-insights' | 'reports';
+export const PROCESS_WIP_LIMITS: Record<ProcessStage, number | null> = {
+  'To Do': null,
+  'In Progress': 4,
+  Review: 3,
+  Done: null,
+};
+
+export type TaskPriority = 'Critical' | 'Urgent' | 'High' | 'Medium' | 'Low';
+
+export type ActiveTab = 'dashboard' | 'process-kanban' | 'user-kanban' | 'notices' | 'ai-insights' | 'reports';
 
 export type DashboardViewMode = 'list' | 'board';
 
 export type AppTheme = 'light' | 'slate-dark';
+
+export type TaskAssignee = 'Harshith Reddy K' | 'Jiya' | 'Ramya Kulkarni' | 'Vignesh G' | string;
 
 export type NoticeCategory = 'Urgent' | 'Milestone' | 'Client Update' | 'General';
 
@@ -51,6 +62,7 @@ export interface Task {
   title: string;
   description: string;
   assigneeId: string;
+  assignee: TaskAssignee;
   status: TaskStatus;
   priority: TaskPriority;
   deadline: string; // YYYY-MM-DD
@@ -64,6 +76,7 @@ export interface TaskFormData {
   title: string;
   description: string;
   assigneeId: string;
+  assignee?: TaskAssignee;
   status: TaskStatus;
   priority: TaskPriority;
   deadline: string;

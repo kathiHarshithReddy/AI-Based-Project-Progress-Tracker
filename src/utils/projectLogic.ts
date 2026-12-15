@@ -6,7 +6,9 @@ import {
   Notice,
   NoticeCategory,
   NoticeFormData,
+  PROCESS_WIP_LIMITS,
   PriorityRecommendation,
+  ProcessStage,
   RebalancingSuggestion,
   Task,
   TaskFilters,
@@ -19,6 +21,7 @@ import {
 
 const PRIORITY_WEIGHT: Record<TaskPriority, number> = {
   Critical: 4,
+  Urgent: 4,
   High: 3,
   Medium: 2,
   Low: 1,
@@ -45,7 +48,7 @@ export function getDeadlineStatus(
   const msPerDay = 1000 * 60 * 60 * 24;
   const daysDiff = Math.round((due.getTime() - today.getTime()) / msPerDay);
 
-  if (status === 'Completed') {
+  if (status === 'Completed' || status === 'Done') {
     return {
       label: 'Completed',
       urgency: 'completed',
@@ -123,12 +126,13 @@ export function calculateKPIs(tasks: Task[], _team: TeamMember[], referenceDate:
 
   for (const task of tasks) {
     const hours = Math.max(0, task.estimatedHours);
-    const pct = task.status === 'Completed' ? 100 : Math.min(100, Math.max(0, task.completionPct));
+    const isCompleted = task.status === 'Completed' || task.status === 'Done';
+    const pct = isCompleted ? 100 : Math.min(100, Math.max(0, task.completionPct));
     totalEstimatedHours += hours;
     completedHours += hours * (pct / 100);
     weightedPctSum += pct;
 
-    if (task.status === 'Completed') {
+    if (isCompleted) {
       completedTasks += 1;
     } else if (task.status === 'In Progress') {
       inProgressTasks += 1;
@@ -143,7 +147,7 @@ export function calculateKPIs(tasks: Task[], _team: TeamMember[], referenceDate:
       dueSoonCount += 1;
     }
 
-    if (task.status !== 'Completed' && (dl.urgency === 'overdue' || dl.urgency === 'due-soon' || task.status === 'Blocked')) {
+    if (!isCompleted && (dl.urgency === 'overdue' || dl.urgency === 'due-soon' || task.status === 'Blocked')) {
       overdueOrAtRiskCount += 1;
     }
   }
@@ -463,6 +467,7 @@ export function applyRebalancingSuggestion(
       ? {
           ...task,
           assigneeId: suggestion.toAssigneeId,
+          assignee: suggestion.toAssigneeName,
           updatedAt: now.toISOString(),
         }
       : task
@@ -498,15 +503,18 @@ export function bulkAssignTasks(
   tasks: Task[],
   taskIds: string[],
   assigneeId: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  team: TeamMember[] = []
 ): Task[] {
   const idSet = new Set(taskIds);
   const timestamp = now.toISOString();
+  const matchedMember = team.find((m) => m.id === assigneeId || m.name === assigneeId);
   return tasks.map((task) =>
     idSet.has(task.id)
       ? {
           ...task,
-          assigneeId,
+          assigneeId: matchedMember?.id ?? assigneeId,
+          assignee: matchedMember?.name ?? task.assignee ?? assigneeId,
           updatedAt: timestamp,
         }
       : task
@@ -787,4 +795,136 @@ export function formatNoticeRelativeTime(timestampIso: string, referenceDate: Da
   if (diffDays < 7) return `${diffDays}d ago`;
 
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+export function resolveMemberMatch(assigneeOrId: string, members: TeamMember[]): TeamMember | undefined {
+  const normalized = assigneeOrId.trim().toLowerCase();
+  if (!normalized || normalized === 'unassigned') return undefined;
+  return members.find(
+    (m) => m.id.toLowerCase() === normalized || m.name.toLowerCase() === normalized
+  );
+}
+
+export function normalizeTaskAssignee(task: Task, members: TeamMember[]): Task {
+  const matched =
+    resolveMemberMatch(task.assigneeId, members) ??
+    (task.assignee ? resolveMemberMatch(task.assignee, members) : undefined);
+
+  if (matched) {
+    return {
+      ...task,
+      assigneeId: matched.id,
+      assignee: matched.name,
+    };
+  }
+
+  const fallbackAssignee = task.assignee?.trim() || (task.assigneeId?.trim() ? task.assigneeId : 'Unassigned');
+  return {
+    ...task,
+    assigneeId: task.assigneeId?.trim() || '',
+    assignee: fallbackAssignee,
+  };
+}
+
+export function moveTaskToUserInList(
+  tasks: Task[],
+  taskId: string,
+  newAssignee: string,
+  members: TeamMember[],
+  newStatus?: TaskStatus,
+  now: Date = new Date()
+): Task[] {
+  const trimmed = newAssignee.trim();
+  const isUnassigned = !trimmed || trimmed.toLowerCase() === 'unassigned';
+  const matched = isUnassigned ? undefined : resolveMemberMatch(trimmed, members);
+  const timestamp = now.toISOString();
+
+  return tasks.map((task) => {
+    if (task.id !== taskId) return task;
+    const resolvedStatus = newStatus ?? task.status;
+    const nextPct =
+      resolvedStatus === 'Completed'
+        ? 100
+        : newStatus && task.completionPct === 100
+        ? 75
+        : task.completionPct;
+
+    return {
+      ...task,
+      assigneeId: isUnassigned ? '' : matched?.id ?? trimmed,
+      assignee: isUnassigned ? 'Unassigned' : matched?.name ?? trimmed,
+      status: resolvedStatus,
+      completionPct: nextPct,
+      updatedAt: timestamp,
+    };
+  });
+}
+
+export interface UserWorkloadSummary {
+  activeTaskCount: number;
+  activeEstimatedHours: number;
+  isOverloaded: boolean;
+}
+
+export function computeUserActiveWorkload(tasks: Task[]): UserWorkloadSummary {
+  const activeTasks = tasks.filter((t) => t.status !== 'Completed' && t.status !== 'Done');
+  const activeEstimatedHours = Math.round(
+    activeTasks.reduce((sum, t) => sum + Math.max(0, t.estimatedHours), 0)
+  );
+  return {
+    activeTaskCount: activeTasks.length,
+    activeEstimatedHours,
+    isOverloaded: activeEstimatedHours > 25,
+  };
+}
+
+export const PROCESS_STAGES: ProcessStage[] = ['To Do', 'In Progress', 'Review', 'Done'];
+
+export function normalizeTaskStatus(status: TaskStatus): TaskStatus {
+  if (status === 'Todo') return 'To Do';
+  if (status === 'Done') return 'Completed';
+  return status;
+}
+
+export function toProcessStage(status: TaskStatus): ProcessStage {
+  switch (status) {
+    case 'Completed':
+    case 'Done':
+      return 'Done';
+    case 'In Progress':
+      return 'In Progress';
+    case 'Review':
+    case 'Blocked':
+      return 'Review';
+    default:
+      return 'To Do';
+  }
+}
+
+export function fromProcessStage(stage: ProcessStage): TaskStatus {
+  return stage === 'Done' ? 'Completed' : stage;
+}
+
+export interface ProcessStageStats {
+  stage: ProcessStage;
+  count: number;
+  estimatedHours: number;
+  wipLimit: number | null;
+  isOverWipLimit: boolean;
+}
+
+export function computeProcessStageStats(tasks: Task[], stage: ProcessStage): ProcessStageStats {
+  const stageTasks = tasks.filter((t) => toProcessStage(t.status) === stage);
+  const count = stageTasks.length;
+  const estimatedHours = Math.round(
+    stageTasks.reduce((sum, t) => sum + Math.max(0, t.estimatedHours), 0)
+  );
+  const wipLimit = PROCESS_WIP_LIMITS[stage];
+  return {
+    stage,
+    count,
+    estimatedHours,
+    wipLimit,
+    isOverWipLimit: wipLimit !== null && count > wipLimit,
+  };
 }

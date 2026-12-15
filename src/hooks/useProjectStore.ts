@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  BOARD_MEMBERS,
   createDemoNotices,
   createDemoTasks,
   formatLocalISODate,
@@ -29,7 +30,11 @@ import {
   filterTasks,
   getLatestPinnedNotice,
   getNextTheme,
+  moveTaskToUserInList,
+  normalizeTaskAssignee,
+  normalizeTaskStatus,
   parseStoredTheme,
+  resolveMemberMatch,
   runHeuristicAnalysis,
   sortNotices,
   THEME_STORAGE_KEY,
@@ -54,7 +59,7 @@ function loadSavedTasks(): Task[] {
     if (!raw) return createDemoTasks();
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
+      return parsed.map((t) => normalizeTaskAssignee(t as Task, BOARD_MEMBERS));
     }
   } catch {
     // Ignore storage parse failure and fall back to demo seed
@@ -199,13 +204,21 @@ export function useProjectStore() {
   const saveTask = useCallback(
     (formData: TaskFormData, existingTaskId?: string) => {
       const nowIso = new Date().toISOString();
+      const matched = resolveMemberMatch(formData.assigneeId, BOARD_MEMBERS);
+      const resolvedAssignee = formData.assignee ?? matched?.name ?? 'Unassigned';
+      const normalizedForm: TaskFormData & { assignee: string } = {
+        ...formData,
+        assigneeId: matched?.id ?? formData.assigneeId,
+        assignee: resolvedAssignee,
+      };
+
       if (existingTaskId) {
         setTasks((prev) =>
           prev.map((t) =>
             t.id === existingTaskId
               ? {
                   ...t,
-                  ...formData,
+                  ...normalizedForm,
                   updatedAt: nowIso,
                 }
               : t
@@ -221,7 +234,7 @@ export function useProjectStore() {
           }, 100);
           const newTask: Task = {
             id: `SB-${maxNum + 1}`,
-            ...formData,
+            ...normalizedForm,
             updatedAt: nowIso,
           };
           setStatusNotice(`Added ${newTask.id}: ${newTask.title}`);
@@ -252,9 +265,22 @@ export function useProjectStore() {
 
   const bulkAssign = useCallback((taskIds: string[], assigneeId: string) => {
     setUndoTasksSnapshot(null);
-    const memberName = TEAM_ROSTER.find((m) => m.id === assigneeId)?.name ?? 'team member';
-    setTasks((prev) => bulkAssignTasks(prev, taskIds, assigneeId));
+    const memberName = BOARD_MEMBERS.find((m) => m.id === assigneeId)?.name ?? 'team member';
+    setTasks((prev) => bulkAssignTasks(prev, taskIds, assigneeId, new Date(), BOARD_MEMBERS));
     setStatusNotice(`Assigned ${taskIds.length} ${taskIds.length === 1 ? 'task' : 'tasks'} to ${memberName}.`);
+  }, []);
+
+  const moveTaskToUser = useCallback((taskId: string, newAssignee: string, newStatus?: TaskStatus) => {
+    setUndoTasksSnapshot(null);
+    setTasks((prev) => {
+      const target = prev.find((t) => t.id === taskId);
+      const updated = moveTaskToUserInList(prev, taskId, newAssignee, BOARD_MEMBERS, newStatus);
+      const movedTask = updated.find((t) => t.id === taskId);
+      if (target && movedTask) {
+        setStatusNotice(`Moved ${taskId} to ${movedTask.assignee}${newStatus ? ` (${newStatus})` : ''}.`);
+      }
+      return updated;
+    });
   }, []);
 
   const bulkDelete = useCallback(
@@ -273,7 +299,8 @@ export function useProjectStore() {
     setStatusNotice('Restored deleted tasks.');
   }, [undoTasksSnapshot]);
 
-  const statusChange = useCallback((taskId: string, nextStatus: TaskStatus) => {
+  const updateTaskStatus = useCallback((taskId: string, rawStatus: TaskStatus) => {
+    const nextStatus = normalizeTaskStatus(rawStatus);
     const nowIso = new Date().toISOString();
     setTasks((prev) =>
       prev.map((t) => {
@@ -455,9 +482,11 @@ export function useProjectStore() {
     deleteTask,
     bulkStatusChange,
     bulkAssign,
+    moveTaskToUser,
     bulkDelete,
     undoDelete,
-    statusChange,
+    updateTaskStatus,
+    statusChange: updateTaskStatus,
     progressChange,
     addNotice,
     deleteNotice,

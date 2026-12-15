@@ -1,4 +1,4 @@
-import { BarChart3, BrainCircuit, LayoutDashboard, Megaphone, Pin } from 'lucide-react';
+import { BarChart3, BrainCircuit, Columns3, LayoutDashboard, Megaphone, Pin, Users } from 'lucide-react';
 import { ActiveTab, ProjectMeta, TeamMember, TeamWorkloadRow } from '../types/project';
 import { TeamAvatar } from './TeamAvatar';
 
@@ -25,6 +25,8 @@ export function Navbar({
 }: NavbarProps) {
   const navItems: { id: ActiveTab; label: string; mobileLabel: string; icon: typeof LayoutDashboard }[] = [
     { id: 'dashboard', label: 'Project Dashboard', mobileLabel: 'Dashboard', icon: LayoutDashboard },
+    { id: 'process-kanban', label: 'Process Board', mobileLabel: 'Process', icon: Columns3 },
+    { id: 'user-kanban', label: 'Team Board', mobileLabel: 'Team Board', icon: Users },
     { id: 'notices', label: 'Notice Board', mobileLabel: 'Notices', icon: Megaphone },
     { id: 'ai-insights', label: 'AI Risk Engine', mobileLabel: 'AI Risks', icon: BrainCircuit },
     { id: 'reports', label: 'Reports & Analytics', mobileLabel: 'Reports', icon: BarChart3 },
@@ -158,6 +160,8 @@ export function MobileNavbar({
 }: Pick<NavbarProps, 'activeTab' | 'onSelectTab' | 'pinnedNoticesCount' | 'unreadNoticesCount'>) {
   const mobileItems: { id: ActiveTab; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'process-kanban', label: 'Process', icon: Columns3 },
+    { id: 'user-kanban', label: 'Team Board', icon: Users },
     { id: 'notices', label: 'Notices', icon: Megaphone },
     { id: 'ai-insights', label: 'AI Risks', icon: BrainCircuit },
     { id: 'reports', label: 'Reports', icon: BarChart3 },
@@ -168,7 +172,7 @@ export function MobileNavbar({
   return (
     <nav
       aria-label="Mobile sections"
-      className="lg:hidden bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] px-3 py-2 grid grid-cols-4 gap-1.5 no-print transition-colors"
+      className="lg:hidden bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-print transition-colors"
     >
       {mobileItems.map((item) => {
         const Icon = item.icon;
@@ -179,7 +183,7 @@ export function MobileNavbar({
             type="button"
             onClick={() => onSelectTab(item.id)}
             aria-current={isActive ? 'page' : undefined}
-            className={`inline-flex items-center justify-center gap-1 px-2 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+            className={`inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
               isActive
                 ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-subtle)]'

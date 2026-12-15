@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDemoNotices, createDemoTasks, PROJECT_META, TEAM_ROSTER } from '../data/mockProjectData';
+import { BOARD_MEMBERS, createDemoNotices, createDemoTasks, PROJECT_META, TEAM_ROSTER } from '../data/mockProjectData';
 import {
   applyRebalancingSuggestion,
   buildProjectChatContext,
@@ -8,21 +8,29 @@ import {
   bulkDeleteTasks,
   bulkUpdateTaskStatus,
   calculateKPIs,
+  computeProcessStageStats,
   computeTeamWorkload,
+  computeUserActiveWorkload,
   createNoticeItem,
   deleteNoticeById,
   filterNotices,
   filterTasks,
+  fromProcessStage,
   generateCSVReport,
   getDeadlineStatus,
   getLatestPinnedNotice,
   getNextTheme,
   getTaskTemplateById,
+  moveTaskToUserInList,
+  normalizeTaskAssignee,
+  normalizeTaskStatus,
   parseStoredTheme,
+  PROCESS_STAGES,
   runHeuristicAnalysis,
   sortNotices,
   TASK_TEMPLATES,
   togglePinNoticeById,
+  toProcessStage,
 } from './projectLogic';
 
 const FIXED_DATE = new Date(2026, 10, 29); // 2026-11-29
@@ -217,4 +225,55 @@ test('Notice Board logic seeds demo notices, filters, sorts pinned first, create
   assert.equal(afterDelete.length, 4);
   assert.equal(afterDelete.some((n) => n.id === 'NT-105'), false);
 });
+
+test('User Kanban Board logic populates all 4 team members, moves tasks, and flags >25h active workload', () => {
+  const tasks = createDemoTasks(FIXED_DATE);
+  const assignees = new Set(tasks.map((t) => t.assignee));
+  assert.equal(assignees.has('Harshith Reddy K'), true);
+  assert.equal(assignees.has('Jiya'), true);
+  assert.equal(assignees.has('Ramya Kulkarni'), true);
+  assert.equal(assignees.has('Vignesh G'), true);
+
+  const jiyaActive = computeUserActiveWorkload(tasks.filter((t) => t.assignee === 'Jiya'));
+  assert.equal(jiyaActive.activeTaskCount, 3);
+  assert.equal(jiyaActive.activeEstimatedHours, 39);
+  assert.equal(jiyaActive.isOverloaded, true);
+
+  const vigneshActive = computeUserActiveWorkload(tasks.filter((t) => t.assignee === 'Vignesh G'));
+  assert.equal(vigneshActive.activeTaskCount, 1);
+  assert.equal(vigneshActive.isOverloaded, false);
+
+  const moved = moveTaskToUserInList(tasks, 'SB-107', 'Vignesh G', BOARD_MEMBERS, 'Review', FIXED_DATE);
+  const movedTask = moved.find((t) => t.id === 'SB-107');
+  assert.equal(movedTask?.assigneeId, 'vignesh');
+  assert.equal(movedTask?.assignee, 'Vignesh G');
+  assert.equal(movedTask?.status, 'Review');
+
+  const legacyTask = { ...tasks[0], assignee: '' };
+  const normalized = normalizeTaskAssignee(legacyTask, BOARD_MEMBERS);
+  assert.equal(normalized.assignee, 'Harshith Reddy K');
+});
+
+test('Process Kanban Board logic maps stages, enforces WIP limits, and normalizes Todo/Done aliases', () => {
+  assert.deepEqual(PROCESS_STAGES, ['To Do', 'In Progress', 'Review', 'Done']);
+  assert.equal(normalizeTaskStatus('Todo'), 'To Do');
+  assert.equal(normalizeTaskStatus('Done'), 'Completed');
+  assert.equal(toProcessStage('Blocked'), 'Review');
+  assert.equal(fromProcessStage('Done'), 'Completed');
+
+  const tasks = createDemoTasks(FIXED_DATE);
+  const inProgressStats = computeProcessStageStats(tasks, 'In Progress');
+  assert.equal(inProgressStats.count, 3);
+  assert.equal(inProgressStats.wipLimit, 4);
+  assert.equal(inProgressStats.isOverWipLimit, false);
+
+  // Move two To Do tasks into In Progress -> 5 > 4 WIP limit
+  const pushedOverLimit = tasks.map((t) =>
+    t.id === 'SB-107' || t.id === 'SB-108' ? { ...t, status: 'In Progress' as const } : t
+  );
+  const overStats = computeProcessStageStats(pushedOverLimit, 'In Progress');
+  assert.equal(overStats.count, 5);
+  assert.equal(overStats.isOverWipLimit, true);
+});
+
 

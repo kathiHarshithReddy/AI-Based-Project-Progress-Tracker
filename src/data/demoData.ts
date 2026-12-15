@@ -38,6 +38,18 @@ export const TEAM_ROSTER: TeamMember[] = [
   },
 ];
 
+export const CLIENT_LEAD_MEMBER: TeamMember = {
+  id: 'vignesh',
+  name: 'Vignesh G',
+  usn: 'SUDO-PM',
+  role: 'Client Lead & Technical Reviewer',
+  avatarUrl: '',
+  initials: 'VG',
+  weeklyCapacityHours: 25,
+};
+
+export const BOARD_MEMBERS: TeamMember[] = [...TEAM_ROSTER, CLIENT_LEAD_MEMBER];
+
 export function formatLocalISODate(date: Date): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -59,6 +71,7 @@ export function createDemoTasks(baseDate: Date = new Date()): Task[] {
       description:
         'Implement Express orchestration endpoints with retry queues and deterministic state checkpoints for Sudoboat enterprise triggers.',
       assigneeId: 'harshith',
+      assignee: 'Harshith Reddy K',
       status: 'Completed',
       priority: 'Critical',
       deadline: getRelativeISODate(-5, baseDate),
@@ -73,6 +86,7 @@ export function createDemoTasks(baseDate: Date = new Date()): Task[] {
       description:
         'Validate incoming ERP and CRM webhook payloads using strict JSON schemas before routing events into the worker pipeline.',
       assigneeId: 'jiya',
+      assignee: 'Jiya',
       status: 'Blocked',
       priority: 'Critical',
       deadline: getRelativeISODate(-3, baseDate),
@@ -87,6 +101,7 @@ export function createDemoTasks(baseDate: Date = new Date()): Task[] {
       description:
         'Build batch chunking and metadata tagging pipeline for enterprise SOP PDFs so workflow steps retrieve grounded context.',
       assigneeId: 'jiya',
+      assignee: 'Jiya',
       status: 'In Progress',
       priority: 'High',
       deadline: getRelativeISODate(-2, baseDate),
@@ -101,6 +116,7 @@ export function createDemoTasks(baseDate: Date = new Date()): Task[] {
       description:
         'Enforce deterministic schema validation and hallucination fallback checks on LLM workflow node outputs.',
       assigneeId: 'harshith',
+      assignee: 'Harshith Reddy K',
       status: 'In Progress',
       priority: 'Critical',
       deadline: getRelativeISODate(0, baseDate),
@@ -115,6 +131,7 @@ export function createDemoTasks(baseDate: Date = new Date()): Task[] {
       description:
         'Build searchable execution trace table showing node inputs, latency, and step-by-step payload diffs for QA sign-off.',
       assigneeId: 'ramya',
+      assignee: 'Ramya Kulkarni',
       status: 'In Progress',
       priority: 'High',
       deadline: getRelativeISODate(1, baseDate),
@@ -129,6 +146,7 @@ export function createDemoTasks(baseDate: Date = new Date()): Task[] {
       description:
         'Create human-in-the-loop approval drawer allowing ops managers to approve or reject high-risk automated actions.',
       assigneeId: 'ramya',
+      assignee: 'Ramya Kulkarni',
       status: 'Completed',
       priority: 'High',
       deadline: getRelativeISODate(-4, baseDate),
@@ -143,6 +161,7 @@ export function createDemoTasks(baseDate: Date = new Date()): Task[] {
       description:
         'Add Redis-backed sliding window rate limiting and per-workspace LLM token budget alerts across all API routes.',
       assigneeId: 'jiya',
+      assignee: 'Jiya',
       status: 'To Do',
       priority: 'High',
       deadline: getRelativeISODate(4, baseDate),
@@ -157,6 +176,7 @@ export function createDemoTasks(baseDate: Date = new Date()): Task[] {
       description:
         'Write Playwright and API integration tests covering workflow triggers, error retries, and concurrent tenant runs.',
       assigneeId: 'ramya',
+      assignee: 'Ramya Kulkarni',
       status: 'To Do',
       priority: 'Medium',
       deadline: getRelativeISODate(6, baseDate),
@@ -170,7 +190,8 @@ export function createDemoTasks(baseDate: Date = new Date()): Task[] {
       title: 'Sudoboat Client Deployment Runbook & Telemetry',
       description:
         'Document environment variables, Cloud Run health checks, and stakeholder handover guide for Sprint 4 evaluation.',
-      assigneeId: 'harshith',
+      assigneeId: 'vignesh',
+      assignee: 'Vignesh G',
       status: 'To Do',
       priority: 'Low',
       deadline: getRelativeISODate(8, baseDate),

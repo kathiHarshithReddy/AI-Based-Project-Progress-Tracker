@@ -26,7 +26,7 @@ interface TaskListViewProps {
   onCreateNew: () => void;
 }
 
-const STATUSES: TaskStatus[] = ['To Do', 'In Progress', 'Blocked', 'Completed'];
+const STATUSES: TaskStatus[] = ['To Do', 'In Progress', 'Review', 'Blocked', 'Completed'];
 
 export function TaskListView({
   tasks,
@@ -390,6 +390,8 @@ export function TaskListView({
                           ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
                           : task.status === 'Blocked'
                           ? 'bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800 text-red-800 dark:text-red-300'
+                          : task.status === 'Review'
+                          ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
                           : task.status === 'In Progress'
                           ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-800 dark:text-indigo-300'
                           : 'bg-[var(--bg-surface-subtle)] border-[var(--border-muted)] text-[var(--text-secondary)]'

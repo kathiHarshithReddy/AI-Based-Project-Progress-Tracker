@@ -11,8 +11,9 @@ import {
   RotateCcw,
   Search,
   Sun,
+  Users,
 } from 'lucide-react';
-import { PROJECT_META, TEAM_ROSTER } from './data/mockProjectData';
+import { BOARD_MEMBERS, PROJECT_META, TEAM_ROSTER } from './data/mockProjectData';
 import { ActiveTab, Task, TaskPriority, TaskStatus } from './types/project';
 import { formatNoticeRelativeTime } from './utils/projectLogic';
 import { DEFAULT_FILTERS, useProjectStore } from './hooks/useProjectStore';
@@ -26,6 +27,8 @@ import { PrintableEvaluationReport } from './components/PrintableEvaluationRepor
 import { ProjectChatWidget } from './components/ProjectChatWidget';
 import { NoticeBoard } from './components/NoticeBoard';
 import { MobileNavbar, Navbar } from './components/Navbar';
+import { UserKanbanBoard } from './components/UserKanbanBoard';
+import { ProcessKanbanBoard } from './components/ProcessKanbanBoard';
 
 export default function App() {
   const {
@@ -52,9 +55,10 @@ export default function App() {
     deleteTask,
     bulkStatusChange,
     bulkAssign,
+    moveTaskToUser,
     bulkDelete,
     undoDelete,
-    statusChange,
+    updateTaskStatus,
     progressChange,
     addNotice,
     deleteNotice,
@@ -68,8 +72,12 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [viewMode, setViewMode] = useState<'list' | 'board'>('list');
+  const [kanbanAssigneeFilter, setKanbanAssigneeFilter] = useState<string>('ALL');
+  const [kanbanPriorityFilter, setKanbanPriorityFilter] = useState<'ALL' | TaskPriority>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [defaultAssigneeId, setDefaultAssigneeId] = useState<string | null>(null);
+  const [defaultStatus, setDefaultStatus] = useState<TaskStatus | null>(null);
 
   const handleSelectTab = (tab: ActiveTab) => {
     setActiveTab(tab);
@@ -80,11 +88,29 @@ export default function App() {
 
   const handleOpenNewTask = () => {
     setEditingTask(null);
+    setDefaultAssigneeId(null);
+    setDefaultStatus(null);
+    setIsModalOpen(true);
+  };
+
+  const handleOpenAssignTaskForUser = (memberId: string) => {
+    setEditingTask(null);
+    setDefaultAssigneeId(memberId);
+    setDefaultStatus(null);
+    setIsModalOpen(true);
+  };
+
+  const handleOpenAddTaskForStage = (stageStatus: TaskStatus) => {
+    setEditingTask(null);
+    setDefaultAssigneeId(kanbanAssigneeFilter !== 'ALL' ? kanbanAssigneeFilter : null);
+    setDefaultStatus(stageStatus);
     setIsModalOpen(true);
   };
 
   const handleOpenEditTask = (task: Task) => {
     setEditingTask(task);
+    setDefaultAssigneeId(null);
+    setDefaultStatus(null);
     setIsModalOpen(true);
   };
 
@@ -92,6 +118,8 @@ export default function App() {
     setActiveTab('ai-insights');
     await runAIAnalysis();
   };
+
+  const isKanbanWorkspace = activeTab === 'process-kanban' || activeTab === 'user-kanban';
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors">
@@ -320,7 +348,7 @@ export default function App() {
                       className="rounded-lg border border-[var(--border-muted)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                     >
                       <option value="ALL">All Assignees</option>
-                      {TEAM_ROSTER.map((m) => (
+                      {BOARD_MEMBERS.map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.name}
                         </option>
@@ -336,6 +364,7 @@ export default function App() {
                       <option value="ALL">All Statuses</option>
                       <option value="To Do">To Do</option>
                       <option value="In Progress">In Progress</option>
+                      <option value="Review">Review</option>
                       <option value="Blocked">Blocked</option>
                       <option value="Completed">Completed</option>
                     </select>
@@ -350,6 +379,7 @@ export default function App() {
                     >
                       <option value="ALL">All Priorities</option>
                       <option value="Critical">Critical</option>
+                      <option value="Urgent">Urgent</option>
                       <option value="High">High</option>
                       <option value="Medium">Medium</option>
                       <option value="Low">Low</option>
@@ -370,10 +400,10 @@ export default function App() {
                   <TaskListView
                     tasks={filteredTasks}
                     totalTaskCount={tasks.length}
-                    team={TEAM_ROSTER}
+                    team={BOARD_MEMBERS}
                     onEdit={handleOpenEditTask}
                     onDelete={deleteTask}
-                    onStatusChange={statusChange}
+                    onStatusChange={updateTaskStatus}
                     onProgressChange={progressChange}
                     onBulkStatusChange={bulkStatusChange}
                     onBulkAssign={bulkAssign}
@@ -384,19 +414,111 @@ export default function App() {
                 ) : (
                   <TaskBoardView
                     tasks={filteredTasks}
-                    team={TEAM_ROSTER}
+                    team={BOARD_MEMBERS}
                     onEdit={handleOpenEditTask}
-                    onStatusChange={statusChange}
+                    onStatusChange={updateTaskStatus}
                   />
                 )}
 
                 <ProjectChatWidget
                   tasks={tasks}
-                  team={TEAM_ROSTER}
+                  team={BOARD_MEMBERS}
                   project={PROJECT_META}
                   messages={chatMessages}
                   onMessagesChange={setChatMessages}
                 />
+              </div>
+            )}
+
+            {isKanbanWorkspace && (
+              <div className="space-y-5">
+                {/* Unified Kanban Workspace Header with Segmented Toggle */}
+                <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                      {activeTab === 'process-kanban' ? (
+                        <Columns3 className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <Users className="w-4 h-4" aria-hidden="true" />
+                      )}
+                      <span>
+                        {activeTab === 'process-kanban'
+                          ? 'Process Pipeline · WIP Limits & Stage Transitions'
+                          : 'Team Workload View · Drag & Drop Assignment'}
+                      </span>
+                    </div>
+                    <h2 className="text-lg sm:text-xl font-bold text-[var(--text-primary)] font-display">
+                      {activeTab === 'process-kanban' ? 'Process Kanban Board' : 'Team Board (User Kanban)'}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[var(--text-muted)]">
+                      {activeTab === 'process-kanban'
+                        ? 'Track deliverables across To Do, In Progress (WIP 4), Review (WIP 3), and Done stages.'
+                        : 'Rebalance active sprint deliverables across Harshith, Jiya, Ramya, and Vignesh G (>25h flagged).'}
+                    </p>
+                  </div>
+
+                  {/* Segmented View Switcher: Process View | Team View */}
+                  <div
+                    role="group"
+                    aria-label="Kanban workspace view switcher"
+                    className="inline-flex items-center p-1 rounded-lg bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)] self-start lg:self-center shrink-0"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('process-kanban')}
+                      aria-pressed={activeTab === 'process-kanban'}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        activeTab === 'process-kanban'
+                          ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Columns3 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Process View</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('user-kanban')}
+                      aria-pressed={activeTab === 'user-kanban'}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        activeTab === 'user-kanban'
+                          ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Team View</span>
+                    </button>
+                  </div>
+                </section>
+
+                {activeTab === 'process-kanban' ? (
+                  <ProcessKanbanBoard
+                    tasks={tasks}
+                    allTasks={tasks}
+                    members={BOARD_MEMBERS}
+                    assigneeFilter={kanbanAssigneeFilter}
+                    priorityFilter={kanbanPriorityFilter}
+                    onAssigneeFilterChange={setKanbanAssigneeFilter}
+                    onPriorityFilterChange={setKanbanPriorityFilter}
+                    onUpdateTaskStatus={updateTaskStatus}
+                    onMoveTaskToUser={moveTaskToUser}
+                    onAddTaskForStage={handleOpenAddTaskForStage}
+                    onEditTask={handleOpenEditTask}
+                  />
+                ) : (
+                  <UserKanbanBoard
+                    tasks={tasks}
+                    members={BOARD_MEMBERS}
+                    assigneeFilter={kanbanAssigneeFilter}
+                    priorityFilter={kanbanPriorityFilter}
+                    hideHeader
+                    onMoveTaskToUser={moveTaskToUser}
+                    onStatusChange={updateTaskStatus}
+                    onAssignTaskToUser={handleOpenAssignTaskForUser}
+                    onEditTask={handleOpenEditTask}
+                  />
+                )}
               </div>
             )}
 
@@ -432,7 +554,7 @@ export default function App() {
 
           <PrintableEvaluationReport
             tasks={tasks}
-            team={TEAM_ROSTER}
+            team={BOARD_MEMBERS}
             project={PROJECT_META}
             analysis={analysis}
           />
@@ -449,7 +571,9 @@ export default function App() {
       <TaskModal
         isOpen={isModalOpen}
         editingTask={editingTask}
-        team={TEAM_ROSTER}
+        defaultAssigneeId={defaultAssigneeId}
+        defaultStatus={defaultStatus}
+        team={BOARD_MEMBERS}
         onClose={() => setIsModalOpen(false)}
         onSave={saveTask}
       />

@@ -7,15 +7,25 @@ import { getTaskTemplateById, TASK_TEMPLATES } from '../utils/projectLogic';
 interface TaskModalProps {
   isOpen: boolean;
   editingTask: Task | null;
+  defaultAssigneeId?: string | null;
+  defaultStatus?: TaskStatus | null;
   team: TeamMember[];
   onClose: () => void;
   onSave: (data: TaskFormData, existingTaskId?: string) => void;
 }
 
-const STATUSES: TaskStatus[] = ['To Do', 'In Progress', 'Blocked', 'Completed'];
-const PRIORITIES: TaskPriority[] = ['Critical', 'High', 'Medium', 'Low'];
+const STATUSES: TaskStatus[] = ['To Do', 'In Progress', 'Review', 'Blocked', 'Completed'];
+const PRIORITIES: TaskPriority[] = ['Critical', 'Urgent', 'High', 'Medium', 'Low'];
 
-export function TaskModal({ isOpen, editingTask, team, onClose, onSave }: TaskModalProps) {
+export function TaskModal({
+  isOpen,
+  editingTask,
+  defaultAssigneeId = null,
+  defaultStatus = null,
+  team,
+  onClose,
+  onSave,
+}: TaskModalProps) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [assigneeId, setAssigneeId] = useState(team[0]?.id ?? 'harshith');
@@ -45,17 +55,18 @@ export function TaskModal({ isOpen, editingTask, team, onClose, onSave }: TaskMo
     } else {
       const defaultDue = new Date();
       defaultDue.setDate(defaultDue.getDate() + 3);
+      const initialStatus = defaultStatus || 'To Do';
       setTitle('');
       setDescription('');
-      setAssigneeId(team[0]?.id ?? 'harshith');
-      setStatus('To Do');
+      setAssigneeId(defaultAssigneeId || team[0]?.id || 'harshith');
+      setStatus(initialStatus);
       setPriority('High');
       setDeadline(formatLocalISODate(defaultDue));
       setEstimatedHours('8');
-      setCompletionPct(0);
+      setCompletionPct(initialStatus === 'Completed' || initialStatus === 'Done' ? 100 : 0);
       setBlockers('');
     }
-  }, [isOpen, editingTask, team]);
+  }, [isOpen, editingTask, defaultAssigneeId, defaultStatus, team]);
 
   if (!isOpen) return null;
 
@@ -102,11 +113,14 @@ export function TaskModal({ isOpen, editingTask, team, onClose, onSave }: TaskMo
       return;
     }
 
+    const matchedMember = team.find((m) => m.id === assigneeId);
+
     onSave(
       {
         title: trimmedTitle,
         description: description.trim(),
         assigneeId,
+        assignee: matchedMember?.name ?? 'Unassigned',
         status,
         priority,
         deadline,

@@ -46,7 +46,9 @@ export function TaskBoardView({ tasks, team, onEdit, onStatusChange }: TaskBoard
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
       {COLUMNS.map((column, colIdx) => {
-        const columnTasks = tasks.filter((t) => t.status === column);
+        const columnTasks = tasks.filter((t) =>
+          column === 'In Progress' ? t.status === 'In Progress' || t.status === 'Review' : t.status === column
+        );
         const isDropTarget = dragOverColumn === column;
 
         return (
